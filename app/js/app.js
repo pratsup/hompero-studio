@@ -27,6 +27,7 @@ import { aboutBody } from './about.js';
 import { isStockFirmware } from './engine/device.js';
 import { startUpdateChecks } from './update.js';
 import { sceneDiff, picked, applyCopy, alsoChanged } from './scenecopy.js';
+import { drawAiPanel, applyPresetToEditor, applySceneDiffToEditor } from './ai-sketch.js?v=0.3.0'; // custom build: Ampero Sketch AI
 
 const $ = (id) => document.getElementById(id);
 const phone = matchMedia('(max-width: 760px)');
@@ -109,18 +110,21 @@ function go(tab) {
 
 function status(text, kind = '') { $('chip-text').textContent = text; $('chip').className = `chip ${kind}`; }
 function render() {
-  const has = Boolean(st.patch), inSettings = st.tab === 'settings', inFiles = st.tab === 'files';
+  const has = Boolean(st.patch), inSettings = st.tab === 'settings', inFiles = st.tab === 'files', inAi = st.tab === 'ai';
   document.body.dataset.tab = st.tab;
-  $('welcome').hidden = has || inSettings || inFiles; document.body.classList.toggle('start', !$('welcome').hidden);
-  $('rig').hidden = !has || inSettings || inFiles;
-  $('side-patches').hidden = inSettings || inFiles; $('side-groups').hidden = !inSettings;
-  $('settings').hidden = !inSettings; $('files').hidden = !inFiles;
+  $('welcome').hidden = has || inSettings || inFiles || inAi; document.body.classList.toggle('start', !$('welcome').hidden);
+  $('rig').hidden = !has || inSettings || inFiles || inAi;
+  $('side-patches').hidden = inSettings || inFiles || inAi; $('side-groups').hidden = !inSettings;
+  $('settings').hidden = !inSettings; $('files').hidden = !inFiles; $('ai').hidden = !inAi;
   document.querySelectorAll('[data-tab]').forEach((b) => { if (b !== document.body) b.setAttribute('aria-current', b.dataset.tab === st.tab || (b.dataset.tab === 'chain' && ['list', 'pedal'].includes(st.tab) && !phone.matches) ? 'page' : 'false'); });
   $('m-connect').hidden = Boolean(st.link) || !navigator.requestMIDIAccess; $('m-disconnect').hidden = !st.link; $('m-backup').disabled = !st.link; $('m-restore').hidden = !onPedal(); $('m-import').hidden = !canWrite();
   $('m-disconnect').textContent = st.link?.copy ? 'Close the backup' : st.link?.demo ? 'Close the demo' : 'Disconnect';
   renderList();
   if (inSettings) renderSettings();
   if (inFiles) renderFiles();
+  if (inAi) drawAiPanel($('ai'), { canApply: () => canEdit(), toast, currentScene: () => st.scene,
+    applyPreset: (preset) => { let notes = []; edit((e) => { notes = applyPresetToEditor(e, preset, st.scene); }); return notes; },
+    applySceneDiff: (preset) => { let notes = []; edit((e) => { notes = applySceneDiffToEditor(e, preset, st.scene); }); return notes; } });
   if (!has) return;
   $('older').hidden = !st.patch.olderFile;
   const empty = isEmptyPatch(st.patch) && !canEdit();
@@ -1088,10 +1092,10 @@ on('#check-chip', openChecks); on('#undo', undo); on('#rename', openRename); on(
 document.querySelectorAll('button[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
 $('file').addEventListener('change', (e) => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; });
 $('search').addEventListener('input', renderList);
-phone.addEventListener('change', () => { if (!phone.matches && st.tab !== 'settings') st.tab = 'chain'; render(); });
+phone.addEventListener('change', () => { if (!phone.matches && !['settings', 'ai', 'files'].includes(st.tab)) st.tab = 'chain'; render(); });
 addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && st.patch && e.target.tagName !== 'INPUT') { e.preventDefault(); undo(); return; }
-  if (!st.patch || st.tab === 'settings' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!st.patch || st.tab === 'settings' || st.tab === 'ai' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.altKey || e.metaKey) return;
   if (/^[1-9]$/.test(e.key) && +e.key <= st.patch.scenes.length) toScene(e.key - 1);
   const m = /^block:(\d+)$/.exec(st.sel), d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6 }[e.key];
   if (m && d && +m[1] + d >= 0 && +m[1] + d < 12) { e.preventDefault(); select(`block:${+m[1] + d}`); }
